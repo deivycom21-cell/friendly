@@ -7,6 +7,7 @@
 """
 from datetime import date, datetime, time
 from pathlib import Path
+import json
 
 from dateutil import parser as dateparser
 
@@ -25,20 +26,39 @@ def _get_credentials():
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    token_path = settings.google_token_path
-    if not token_path or not Path(token_path).exists():
-        raise FileNotFoundError(
-            "No existe token de Google. Ejecuta: python -m app.auth_google"
-        )
+    # 1) base de datos (Supabase en producción) 2) archivo local (desarrollo)
+    info = storage.get_google_token()
+    if not info:
+        token_path = Path(settings.google_token_path)
+        if token_path.exists():
+            info = json.loads(token_path.read_text(encoding="utf-8"))
+        else:
+            raise FileNotFoundError(
+                "No existe token de Google. Ejecuta: python -m app.auth_google"
+            )
 
-    creds = Credentials.from_authorized_user_file(token_path, settings.google_scopes.split())
+    creds = Credentials.from_authorized_user_info(info, settings.google_scopes.split())
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
-        with open(token_path, "w", encoding="utf-8") as fh:
-            fh.write(creds.to_json())
+        _persist_token(creds.to_json())
     if not creds.valid:
         raise PermissionError("Token de Google inválido o expirado.")
     return creds
+
+
+def _persist_token(token_json: str) -> None:
+    """Guarda el token en BD (producción) y en archivo (desarrollo)."""
+    info = json.loads(token_json)
+    try:
+        storage.save_google_token(info)
+    except Exception:  # noqa: BLE001 - sin tabla/BD configurada
+        pass
+    try:
+        token_path = Path(settings.google_token_path)
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        token_path.write_text(token_json, encoding="utf-8")
+    except Exception:  # noqa: BLE001 - filesystem de solo lectura en Vercel
+        pass
 
 
 def _service():

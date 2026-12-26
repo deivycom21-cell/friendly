@@ -29,8 +29,12 @@ class Settings(BaseSettings):
 
     # App
     database_path: str = "./data/friendly.db"
+    # Vacío = SQLite local. Con URL = Postgres (Supabase) → modo Vercel.
+    database_url: str = ""
     allowed_origin: str = "http://localhost:5173"
     port: int = 8000
+    # Presente ("1") cuando corre en Vercel
+    vercel: str = ""
 
 
 @lru_cache

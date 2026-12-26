@@ -1,11 +1,19 @@
-"""Esquema y conexión a SQLite."""
+"""Esquema y conexión a la base de datos.
+
+Dos modos con la misma capa de código:
+- Sin DATABASE_URL  → SQLite local (desarrollo)
+- Con DATABASE_URL  → Postgres/Supabase (Vercel, producción)
+
+Las filas se devuelven como dict en ambos casos, y las consultas se escriben
+con marcadores `%s` (Postgres) que se traducen a `?` en SQLite.
+"""
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
 from ..config import settings
 
-SCHEMA = """
+SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS days (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT UNIQUE NOT NULL,
@@ -54,18 +62,107 @@ CREATE TABLE IF NOT EXISTS integration_cache (
     fetched_at TEXT DEFAULT (datetime('now')),
     ok INTEGER DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS google_token (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    token TEXT NOT NULL,
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+"""
+
+POSTGRES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS days (
+  id bigint generated always as identity primary key,
+  date text unique not null,
+  reflection_text text default '',
+  logros text default '[]',
+  notas_manana text default '',
+  created_at timestamptz default now()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id bigint generated always as identity primary key,
+  title text not null,
+  status text default 'pending',
+  origin text default 'manual',
+  priority text default 'media',
+  carried_from_date text,
+  planned_date text,
+  updated_at timestamptz default now()
+);
+
+CREATE TABLE IF NOT EXISTS plans (
+  id bigint generated always as identity primary key,
+  date text unique not null,
+  raw_model_response text,
+  ajuste_realista text default '',
+  generated_at timestamptz default now()
+);
+
+CREATE TABLE IF NOT EXISTS plan_blocks (
+  id bigint generated always as identity primary key,
+  plan_id bigint not null references plans(id) on delete cascade,
+  "start" text not null,
+  "end" text not null,
+  activity text not null,
+  priority text default 'media',
+  source text default 'ai',
+  reason text default '',
+  done int default 0,
+  position int default 0
+);
+
+CREATE TABLE IF NOT EXISTS integration_cache (
+  source text primary key,
+  payload text,
+  fetched_at timestamptz default now(),
+  ok int default 1
+);
+
+CREATE TABLE IF NOT EXISTS google_token (
+  id int primary key default 1 check (id = 1),
+  token text not null,
+  updated_at timestamptz default now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_blocks_plan ON plan_blocks(plan_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tasks_planned ON tasks(planned_date);
 """
 
 
-def _db_path() -> Path:
-    path = Path(settings.database_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
+def is_postgres() -> bool:
+    return bool(settings.database_url)
+
+
+def sql(query: str) -> str:
+    """Adapta los marcadores al motor activo (%s → ? en SQLite)."""
+    return query if is_postgres() else query.replace("%s", "?")
+
+
+def now_expr() -> str:
+    """Expresión de \"ahora\" según el motor."""
+    return "now()" if is_postgres() else "datetime('now')"
 
 
 @contextmanager
 def get_conn():
-    conn = sqlite3.connect(_db_path())
+    if is_postgres():
+        import psycopg
+        from psycopg.rows import dict_row
+
+        with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return
+
+    path = Path(settings.database_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     try:
@@ -77,4 +174,7 @@ def get_conn():
 
 def init_db() -> None:
     with get_conn() as conn:
-        conn.executescript(SCHEMA)
+        if is_postgres():
+            conn.execute(POSTGRES_SCHEMA)
+        else:
+            conn.executescript(SQLITE_SCHEMA)

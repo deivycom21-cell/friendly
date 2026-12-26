@@ -14,6 +14,11 @@ from .routers import integrations, journal, plan, tasks
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    if settings.vercel and not settings.database_url:
+        print(
+            "AVISO: estás en Vercel sin DATABASE_URL (Supabase). "
+            "SQLite no persiste en serverless: configura la variable."
+        )
     yield
 
 

@@ -6,7 +6,10 @@ Uso:
 
 Abre el navegador, apruebas SOLO lectura y el token se guarda en
 GOOGLE_TOKEN_PATH (fuera de Git, en backend/data/token.json).
+Si DATABASE_URL apunta a Supabase, el token también se sube a la BD
+(para que Vercel lo use sin volver a autorizar).
 """
+import json
 from pathlib import Path
 
 from .config import settings
@@ -36,8 +39,19 @@ def main() -> None:
         str(creds_path), settings.google_scopes.split()
     )
     creds = flow.run_local_server(port=8080, prompt="consent")
+
+    # Guarda en archivo local (desarrollo) y en la BD si DATABASE_URL está configurada
+    from .services import storage
+
+    info = json.loads(creds.to_json())
+    try:
+        storage.save_google_token(info)
+        print("Token guardado también en la base de datos.")
+    except Exception as exc:  # noqa: BLE001
+        print(f"(sin BD configurada: {exc})")
+
     token_path.write_text(creds.to_json(), encoding="utf-8")
-    print(f"✅ Token guardado en {token_path.resolve()}")
+    print(f"Token guardado en {token_path.resolve()}")
     print("Google Calendar listo (solo lectura).")
 
 

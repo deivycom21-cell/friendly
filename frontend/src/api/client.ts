@@ -11,7 +11,10 @@ import type {
 } from "../types";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
+  // Vacío en desarrollo (usa el proxy de Vite). En producción apunta al
+  // backend desplegado en Vercel vía VITE_API_BASE_URL.
+  const base = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") ?? "";
+  const res = await fetch(base + path, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
