@@ -67,6 +67,14 @@ create index if not exists idx_plan_blocks_plan on plan_blocks(plan_id);
 create index if not exists idx_tasks_status on tasks(status);
 create index if not exists idx_tasks_planned on tasks(planned_date);
 
+-- Permisos: RLS queda activado abajo y el backend entra como service_role.
+-- (Si los omites, la API REST devuelve 42501 permission denied.)
+grant usage on schema public to authenticated, service_role;
+grant all on all tables in schema public to authenticated, service_role;
+grant all on all sequences in schema public to authenticated, service_role;
+alter default privileges in schema public grant all on tables to authenticated, service_role;
+alter default privileges in schema public grant all on sequences to authenticated, service_role;
+
 -- RLS: el backend usa la service_role key (bypassa RLS).
 -- Si algún día expones estas tablas al navegador, activa RLS:
 alter table days enable row level security;
