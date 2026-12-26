@@ -151,13 +151,15 @@ def get_conn():
         import psycopg
         from psycopg.rows import dict_row
 
-        with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
-            try:
-                yield conn
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
+        conn = psycopg.connect(settings.database_url, row_factory=dict_row)
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
         return
 
     path = Path(settings.database_path)
@@ -175,6 +177,10 @@ def get_conn():
 def init_db() -> None:
     with get_conn() as conn:
         if is_postgres():
-            conn.execute(POSTGRES_SCHEMA)
+            # Una sentencia por vez: compatible con el pooler transaccional
+            # de Supabase (puerto 6543) que no acepta varios statements juntos.
+            for stmt in (s.strip() for s in POSTGRES_SCHEMA.split(";")):
+                if stmt:
+                    conn.execute(stmt)
         else:
             conn.executescript(SQLITE_SCHEMA)

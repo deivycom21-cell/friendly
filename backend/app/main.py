@@ -26,8 +26,13 @@ app = FastAPI(title="Friendly API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.allowed_origin, "http://127.0.0.1:5173"],
-    allow_credentials=True,
+    # En Vercel el frontend vive en otro dominio: se permite cualquiera
+    # (la API no usa cookies, así que no hace falta credentials).
+    allow_origins=(
+        ["*"] if settings.vercel
+        else [settings.allowed_origin, "http://127.0.0.1:5173"]
+    ),
+    allow_credentials=not bool(settings.vercel),
     allow_methods=["*"],
     allow_headers=["*"],
 )
