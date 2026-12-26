@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Entorno y secretos
+backend/.env
+backend/credentials/
+backend/data/
+
+# Node
+node_modules/
+dist/
+*.log
+*.tsbuildinfo
+
+# Supabase / despliegue
+.vercel/
+.supabase/
+
+# Editores / SO
+.vscode/
+.idea/
+.DS_Store
